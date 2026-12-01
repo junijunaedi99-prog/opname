@@ -800,18 +800,18 @@ $("exportCsv").addEventListener("click", () => {
   const batches = getAllBackupBatches();
   if(!batches.length){ beep(false); return; }
 
-  // Urutan 8 kolom SAMA PERSIS dengan HEADERS di code.gs:
-  // ["Waktu Kirim", "Waktu Scan", "Jalur", "User", "Brand", "Rak", "Barang", "ID Batch"]
   const headers = ["Waktu Kirim", "Waktu Scan", "Jalur", "User", "Brand", "Rak", "Barang", "ID Batch"];
-  
-  // Escape standar CSV murni (tanpa ="..." supaya aman langsung di-paste ke Google Sheets)
   const esc = val => `"${String(val == null ? "" : val).replace(/"/g, '""')}"`;
 
   const nowStr = fmt(new Date());
-  const lines = [headers.map(esc).join(",")];
+  
+  // Tambah "sep=;" di baris 1 supaya Excel otomatis pisah kolom A-H meski beda setting bahasa laptop
+  const lines = [
+    "sep=;",
+    headers.map(esc).join(";")
+  ];
 
   batches.forEach(b => {
-    // Jika masih nyangkut di antrean/draf, isi Waktu Kirim dengan waktu backup diambil
     const waktuKirim = b.statusKirim === "Terkirim" ? (b.waktuKirim || nowStr) : `${nowStr} (BACKUP)`;
     
     b.items.forEach(it => {
@@ -824,9 +824,32 @@ $("exportCsv").addEventListener("click", () => {
         it.rak,
         it.barang,
         b.id
-      ].map(esc).join(","));
+      ].map(esc).join(";"));
     });
   });
+
+  const csvContent = "\uFEFF" + lines.join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+
+  const now = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+  const opName = (getOperator() || "USER").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const filename = `Backup_Jalur${POS}_${opName}_${stamp}.csv`;
+
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  beep(true);
+  say(`File backup siap dibuka di Excel: ${filename}`, "idle");
+  focusInput();
+});
 
   const csvContent = "\uFEFF" + lines.join("\r\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
