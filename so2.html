@@ -758,34 +758,66 @@ window.addEventListener("offline", updateQueue);
 
 function updateSheetBadge(userCount, totalCount){
   const el = $("sheetCount");
-  if(!el) return;
+  const banner = $("sheetBanner");
+  if(!el || !banner) return;
+
   const op = getOperator();
   if(op && typeof userCount === "number"){
-    el.textContent = `Sheet (${op}): ${userCount.toLocaleString("id-ID")} pcs`;
-    el.title = `Total seluruh Jalur ${POS}: ${(totalCount || 0).toLocaleString("id-ID")} pcs (klik untuk refresh)`;
+    // Hitung total scan user ini di sesi HP (termasuk yang masih antre)
+    const hpUserItems = historyLog
+      .filter(b => b.operator.toUpperCase() === op.toUpperCase())
+      .reduce((acc, b) => acc + b.items.length, 0);
+
+    const selisih = hpUserItems - userCount;
+
+    if(selisih <= 0 && userCount > 0){
+      // KLOP 100% -> Kotak Hijau
+      banner.style.background = "var(--green-soft)";
+      banner.style.borderColor = "transparent";
+      el.style.color = "var(--green)";
+      el.textContent = `${op}: ${userCount.toLocaleString("id-ID")} pcs (AMAN ✓)`;
+    } else if(selisih > 0){
+      // ADA YANG BELUM MASUK -> Kotak Kuning/Amber
+      banner.style.background = "var(--amber-soft)";
+      banner.style.borderColor = "var(--amber)";
+      el.style.color = "var(--amber)";
+      el.textContent = `${op}: ${userCount.toLocaleString("id-ID")} / ${hpUserItems.toLocaleString("id-ID")} pcs (Kurang ${selisih})`;
+    } else {
+      // Masih 0
+      banner.style.background = "var(--surface-2)";
+      banner.style.borderColor = "var(--line)";
+      el.style.color = "var(--ink)";
+      el.textContent = `${op}: 0 pcs`;
+    }
+    banner.title = `Total seluruh Jalur ${POS} hari ini: ${(totalCount || 0).toLocaleString("id-ID")} pcs`;
   } else if(typeof totalCount === "number"){
-    el.textContent = `Sheet Jalur ${POS}: ${totalCount.toLocaleString("id-ID")} pcs`;
+    banner.style.background = "var(--surface-2)";
+    banner.style.borderColor = "var(--line)";
+    el.style.color = "var(--ink)";
+    el.textContent = `Total Jalur ${POS}: ${totalCount.toLocaleString("id-ID")} pcs`;
   }
 }
 
 async function checkSheetCount(){
   if(!navigator.onLine || !SCRIPT_URL || SCRIPT_URL.startsWith("PASTE_")) return;
   const el = $("sheetCount");
-  if(el) el.textContent = "Sheet: cek...";
+  if(el) el.textContent = "Mengecek spreadsheet...";
   try{
     const op = encodeURIComponent(getOperator() || "");
     const res = await fetch(`${SCRIPT_URL}?user=${op}`);
     const data = await res.json();
     if(data.ok) updateSheetBadge(data.userSheet, data.totalSheet);
   }catch(e){
-    if(el) el.textContent = "Sheet: gagal cek";
+    if(el) el.textContent = "Gagal cek (coba lagi)";
   }
 }
 
-$("sheetCount").style.cursor = "pointer";
-$("sheetCount").addEventListener("click", checkSheetCount);
+$("refreshSheetBtn").addEventListener("click", () => {
+  checkSheetCount();
+  focusInput();
+});
 opSel.addEventListener("change", checkSheetCount);
-setTimeout(checkSheetCount, 1200);  
+setTimeout(checkSheetCount, 1200);
   
 function render(p, n, rk){
   $("total").textContent = session.raks;
